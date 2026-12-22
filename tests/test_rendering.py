@@ -63,7 +63,7 @@ def test_fallback_used(login_trigger, django_user_model):
     assert ctx["event_time"]  # default event time
 
 
-def test_html_escaping(login_trigger, settings):
+def test_html_escaping(login_trigger, settings, template_mode):
     ctx = {"first_name": "<script>alert(1)</script>", "site_name": "S"}
     email = Template(
         trigger=login_trigger,
@@ -154,7 +154,7 @@ def test_save_with_typo_returns_400(admin_client, seeded_triggers):
 
 
 @pytest.mark.django_db
-def test_preview_endpoint(admin_client, seeded_triggers):
+def test_preview_endpoint(admin_client, seeded_triggers, template_mode):
     tpl = Template.objects.create(
         trigger=seeded_triggers["logout"],
         channel="whatsapp",

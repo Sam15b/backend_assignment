@@ -113,3 +113,9 @@ def block_real_http(monkeypatch):
         raise RuntimeError(f"Real HTTP call attempted in tests: {request.method} {request.url}")
 
     monkeypatch.setattr(HTTPAdapter, "send", blocked)
+
+
+@pytest.fixture
+def template_mode(settings):
+    """WhatsApp via Meta templates + approval (BE-08) instead of plain text (CR-01)."""
+    settings.WHATSAPP_SEND_MODE = "template"

@@ -2,6 +2,8 @@ from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator
 from django.db import models
 
+from apps.notifications.meta import needs_approval
+
 trigger_key_validator = RegexValidator(
     regex=r"^[a-z][a-z0-9_]{1,49}$",
     message="Use 2–50 lowercase letters, digits or underscores, starting with a letter.",
@@ -134,10 +136,12 @@ class Template(models.Model):
 
     @property
     def is_ready(self) -> bool:
-        """Content complete and (not WhatsApp, or approved by Meta)."""
+        """Content complete and, for WhatsApp in template mode, approved by Meta."""
         if not self.is_complete:
             return False
-        return self.channel != Channel.WHATSAPP or self.wa_status == WaStatus.APPROVED
+        if self.channel != Channel.WHATSAPP or not needs_approval():
+            return True
+        return self.wa_status == WaStatus.APPROVED
 
     def build_wa_name(self) -> str:
         return f"{self.trigger.key}_whatsapp_v{self.wa_version}"

@@ -3,6 +3,7 @@ from rest_framework import serializers
 
 from apps.core.exceptions import Conflict
 from apps.core.masking import mask_recipient
+from apps.notifications.meta import needs_approval
 from apps.notifications.models import (
     REQUIRED_FIELDS,
     Channel,
@@ -250,7 +251,11 @@ class TemplateSerializer(serializers.ModelSerializer):
         return super().create(validated_data)
 
     def update(self, instance, validated_data):
-        if instance.channel == Channel.WHATSAPP and instance.wa_status != WaStatus.DRAFT:
+        if (
+            instance.channel == Channel.WHATSAPP
+            and needs_approval()
+            and instance.wa_status != WaStatus.DRAFT
+        ):
             changed = any(
                 f in validated_data and validated_data[f] != getattr(instance, f)
                 for f in WA_REAPPROVAL_FIELDS

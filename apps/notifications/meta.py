@@ -2,14 +2,26 @@
 
 from django.conf import settings
 
-# Meta error code -> what the admin should do about it (BE-08 §5).
+# Meta error code -> what the admin should do about it (BE-08 §5, CR-01 §4.6).
 FRIENDLY_ERRORS = {
     190: "WhatsApp token expired — generate a new one in Meta API Setup.",
     131030: "Add this number to the test recipient list in Meta.",
+    131026: (
+        "Message undeliverable — check the number is on WhatsApp and in the test recipient list."
+    ),
     132001: "Template not found — submit and sync first.",
     132000: "Variables don't match the approved template — resubmit.",
     131047: "Use an approved template (24-hour window has closed).",
 }
+WINDOW_CLOSED_TEXT_MODE = (
+    "The 24-hour window is closed: ask the user to send any WhatsApp message "
+    "to the business number, then try again."
+)
+
+
+def needs_approval() -> bool:
+    """True in template mode (Meta approval lifecycle); False in plain-text mode (CR-01)."""
+    return settings.WHATSAPP_SEND_MODE == "template"
 
 
 def graph_url(path: str) -> str:
@@ -37,6 +49,8 @@ def error_message(data: dict, status_code: int | None = None) -> str:
     if not isinstance(error, dict):
         return f"Meta returned HTTP {status_code}" if status_code else "Meta request failed"
     code = error.get("code")
+    if code == 131047 and not needs_approval():
+        return WINDOW_CLOSED_TEXT_MODE
     if code in FRIENDLY_ERRORS:
         return FRIENDLY_ERRORS[code]
     details = (error.get("error_data") or {}).get("details") if error.get("error_data") else None

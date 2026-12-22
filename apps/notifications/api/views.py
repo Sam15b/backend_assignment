@@ -1,6 +1,7 @@
 import logging
 from datetime import timedelta
 
+from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.db.models import OuterRef, Prefetch, Subquery
 from django.utils import timezone
@@ -14,6 +15,7 @@ from apps.core.exceptions import Conflict
 from apps.core.masking import mask_recipient
 from apps.core.permissions import IsAdmin
 from apps.notifications import dispatcher, whatsapp_templates
+from apps.notifications.meta import needs_approval
 from apps.notifications.models import (
     CHANNELS,
     Channel,
@@ -129,7 +131,7 @@ class TemplateViewSet(
 
     def perform_destroy(self, instance):
         submitted = instance.wa_template_id or instance.wa_status not in (None, WaStatus.DRAFT)
-        if instance.channel == Channel.WHATSAPP and submitted:
+        if instance.channel == Channel.WHATSAPP and submitted and needs_approval():
             whatsapp_templates.delete_on_meta(instance.wa_name)  # best effort
         instance.delete()
 
@@ -137,6 +139,11 @@ class TemplateViewSet(
         template = self.get_object()
         if template.channel != Channel.WHATSAPP:
             raise Conflict("Only WhatsApp templates need Meta approval.", code="not_whatsapp")
+        if not needs_approval():
+            raise Conflict(
+                "Not needed: WhatsApp is sending plain text messages (no Meta approval).",
+                code="whatsapp_text_mode",
+            )
         return template
 
     @action(detail=True, methods=["post"], url_path="whatsapp/submit", url_name="whatsapp-submit")
@@ -169,7 +176,7 @@ class TemplateViewSet(
         ctx = sample_context(template.trigger, template, serializer.validated_data["context"])
         rendered = render_template(template, ctx).as_dict()
         data = {"rendered": rendered, "missing": missing_variables(template, ctx)}
-        if template.channel == Channel.WHATSAPP:
+        if template.channel == Channel.WHATSAPP and needs_approval():
             mapping, meta_body = whatsapp_mapping(template.body)
             data["variable_mapping"] = template.variable_mapping or mapping
             data["meta_body"] = meta_body
@@ -231,7 +238,8 @@ class NotificationMatrixView(APIView):
                 Prefetch("templates", queryset=templates_qs)
             )
         )
-        self.auto_sync_pending(triggers)
+        if needs_approval():
+            self.auto_sync_pending(triggers)
         self.attach_last_tests(triggers)
         rows = []
         for trigger in triggers:
@@ -249,7 +257,13 @@ class NotificationMatrixView(APIView):
                     },
                 }
             )
-        return Response({"channels": [str(c) for c in CHANNELS], "rows": rows})
+        return Response(
+            {
+                "channels": [str(c) for c in CHANNELS],
+                "whatsapp_mode": settings.WHATSAPP_SEND_MODE,
+                "rows": rows,
+            }
+        )
 
     @staticmethod
     def attach_last_tests(triggers):

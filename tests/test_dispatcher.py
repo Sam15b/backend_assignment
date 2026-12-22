@@ -55,7 +55,14 @@ def test_queued_until_commit(full_matrix, user, mock_providers, django_capture_o
     ],
 )
 def test_skip_reasons_matrix(
-    full_matrix, user, mock_providers, django_capture_on_commit_callbacks, setup, channel, reason
+    full_matrix,
+    user,
+    mock_providers,
+    django_capture_on_commit_callbacks,
+    template_mode,
+    setup,
+    channel,
+    reason,
 ):
     setup(Template.objects.filter(trigger__key="login"))
     with django_capture_on_commit_callbacks(execute=True):
@@ -126,7 +133,8 @@ def test_rendered_snapshot_stored(full_matrix, user, mock_providers):
     email.refresh_from_db()
     assert email.rendered["subject"] == "You logged in successfully"
     wa = NotificationLog.objects.get(pk__in=log_ids, channel="whatsapp")
-    assert wa.rendered["wa_parameters"][0] == "Asha"
+    assert "Asha" in wa.rendered["body"]  # plain text with variables filled in (CR-01)
+    assert "wa_parameters" not in wa.rendered
 
 
 @pytest.mark.django_db(transaction=True)

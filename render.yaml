@@ -26,6 +26,8 @@ services:
         value: postmark
       - key: WHATSAPP_API_VERSION
         value: v23.0
+      - key: WHATSAPP_SEND_MODE
+        value: text
       - key: NOTIFICATION_WORKERS
         value: "4"
       # ---- set these in the Render dashboard (never committed) ----
