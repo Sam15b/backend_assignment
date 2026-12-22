@@ -21,8 +21,16 @@ class UserSerializer(serializers.ModelSerializer):
             "is_staff",
             "last_seen_at",
             "push_subscription_id",
+            "push_external_id",
         ]
-        read_only_fields = ["id", "email", "is_staff", "last_seen_at", "push_subscription_id"]
+        read_only_fields = [
+            "id",
+            "email",
+            "is_staff",
+            "last_seen_at",
+            "push_subscription_id",
+            "push_external_id",
+        ]
 
 
 def tokens_for(user) -> dict:

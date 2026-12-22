@@ -1,7 +1,7 @@
 """
 Web Push channel (OneSignal, browsers only).
 
-Real fires target the user's OneSignal external_id (= our user id, linked by the
+Real fires target the user's OneSignal external_id (``user_<id>``, linked by the
 frontend with ``OneSignal.login``). Admin test sends can target one browser with a
 ``sub:<subscription id>`` recipient.
 """
@@ -25,7 +25,7 @@ class WebPushChannel:
     key = "webpush"
 
     def recipient_for(self, user) -> str | None:
-        return str(user.pk) if user is not None and user.pk else None
+        return user.push_external_id if user is not None and user.pk else None
 
     def build_payload(self, recipient: str, message: RenderedMessage) -> dict:
         payload = {

@@ -24,14 +24,14 @@ def onesignal(settings):
 @responses.activate
 def test_payload_external_id_web_only():
     responses.post(ONESIGNAL_URL, json={"id": "notif-1"})
-    result = WebPushChannel().send("42", MESSAGE, tag="login")
+    result = WebPushChannel().send("user_42", MESSAGE, tag="login")
     assert result.ok and result.provider_message_id == "notif-1"
 
     call = responses.calls[0].request
     assert call.headers["Authorization"] == "Key os-secret-key"
     payload = json.loads(call.body)
     assert payload["app_id"] == "app-1"
-    assert payload["include_aliases"] == {"external_id": ["42"]}
+    assert payload["include_aliases"] == {"external_id": ["user_42"]}
     assert "include_subscription_ids" not in payload
     assert payload["headings"] == {"en": "Welcome back!"}
     assert payload["contents"] == {"en": "Hi Asha"}
@@ -61,14 +61,14 @@ def test_payload_subscription_id_for_test():
 )
 def test_no_subscribers_is_failure(body):
     responses.post(ONESIGNAL_URL, json=body)
-    result = WebPushChannel().send("42", MESSAGE, tag="login")
+    result = WebPushChannel().send("user_42", MESSAGE, tag="login")
     assert not result.ok and result.error == NO_SUBSCRIBER
 
 
 @responses.activate
 def test_auth_error_message():
     responses.post(ONESIGNAL_URL, json={"errors": ["Access denied"]}, status=403)
-    result = WebPushChannel().send("42", MESSAGE, tag="login")
+    result = WebPushChannel().send("user_42", MESSAGE, tag="login")
     assert not result.ok and result.error == "OneSignal REST API key invalid."
     assert "os-secret-key" not in json.dumps(result.raw)
 
@@ -79,5 +79,5 @@ def test_not_configured(settings):
 
 
 @pytest.mark.django_db
-def test_recipient_is_user_id(user):
-    assert WebPushChannel().recipient_for(user) == str(user.pk)
+def test_recipient_is_namespaced_external_id(user):
+    assert WebPushChannel().recipient_for(user) == f"user_{user.pk}"

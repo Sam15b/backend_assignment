@@ -8,6 +8,10 @@ phone_validator = RegexValidator(
 )
 
 
+# OneSignal external_id = "user_<pk>" (see User.push_external_id).
+PUSH_EXTERNAL_ID_PREFIX = "user_"
+
+
 class UserManager(BaseUserManager):
     use_in_migrations = True
 
@@ -39,7 +43,7 @@ class User(AbstractUser):
 
     * Email    -> ``email``
     * WhatsApp -> ``phone_number`` (E.164)
-    * Web Push -> OneSignal external_id = ``id`` (+ ``push_subscription_id`` for test sends)
+    * Web Push -> OneSignal external_id = ``user_<id>`` (+ ``push_subscription_id`` for test sends)
     """
 
     username = None
@@ -71,5 +75,10 @@ class User(AbstractUser):
 
     @property
     def push_external_id(self) -> str:
-        """OneSignal external_id linked from the browser via OneSignal.login()."""
-        return str(self.pk)
+        """
+        OneSignal external_id linked from the browser via OneSignal.login().
+
+        Namespaced because OneSignal blocks some external ids outright ("1", "0",
+        "-1", "NA", "null", ...): a bare primary key would fail for user #1.
+        """
+        return f"{PUSH_EXTERNAL_ID_PREFIX}{self.pk}"
