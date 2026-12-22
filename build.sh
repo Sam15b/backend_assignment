@@ -9,10 +9,8 @@ pip install -r requirements.txt
 python manage.py collectstatic --no-input
 python manage.py migrate --no-input
 
-# Seed default triggers once the notifications app provides the command (BE-04).
-if python manage.py help seed_notifications >/dev/null 2>&1; then
-  python manage.py seed_notifications
-fi
+# Default triggers (+ starter templates the first time). Idempotent; keeps admin edits.
+python manage.py seed_notifications
 
 # Create the demo admin from DJANGO_SUPERUSER_EMAIL / DJANGO_SUPERUSER_PASSWORD.
 if [[ -n "${DJANGO_SUPERUSER_EMAIL:-}" && -n "${DJANGO_SUPERUSER_PASSWORD:-}" ]]; then
