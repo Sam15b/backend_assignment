@@ -1,0 +1,108 @@
+name: Backend CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: backend-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Lint & test
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: starclinch_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DJANGO_SETTINGS_MODULE: config.settings.test
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/starclinch_test
+      SECRET_KEY: ci-only-secret-key-that-is-long-enough-for-django-deploy-checks-0123456789
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version-file: .python-version
+          cache: pip
+          cache-dependency-path: requirements*.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Ruff lint
+        run: ruff check .
+
+      - name: Ruff format check
+        run: ruff format --check .
+
+      - name: Missing migrations check
+        run: python manage.py makemigrations --check --dry-run
+
+      - name: Production deploy checks
+        env:
+          DJANGO_SETTINGS_MODULE: config.settings.prod
+          ALLOWED_HOSTS: example.onrender.com
+        run: python manage.py check --deploy --fail-level WARNING
+
+      - name: Tests (Postgres)
+        run: pytest --cov=apps --cov-report=term-missing
+
+  deploy:
+    name: Deploy to Render
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Trigger Render deploy hook
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
+            echo "::warning::RENDER_DEPLOY_HOOK_URL secret is not set - skipping deploy."
+            exit 0
+          fi
+          curl -fsS -X POST "$RENDER_DEPLOY_HOOK_URL" > /dev/null
+          echo "Deploy triggered for ${GITHUB_SHA::7}"
+
+      - name: Wait until the new version is healthy
+        env:
+          BACKEND_URL: ${{ vars.BACKEND_URL }}
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$BACKEND_URL" ] || [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
+            echo "::warning::BACKEND_URL variable not set - skipping post-deploy check."
+            exit 0
+          fi
+          expected="${GITHUB_SHA::7}"
+          for i in $(seq 1 60); do
+            body=$(curl -fsS --max-time 60 "$BACKEND_URL/api/health/" || true)
+            echo "[$i] $body"
+            if echo "$body" | grep -q "\"version\":\"$expected\"" && echo "$body" | grep -q '"db":"ok"'; then
+              echo "Version $expected is live and healthy."
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::Version $expected did not become healthy within 15 minutes."
+          exit 1

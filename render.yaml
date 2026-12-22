@@ -1,0 +1,59 @@
+# Render Blueprint - New > Blueprint > pick this repo.
+# Database: Neon Postgres (external), passed in via DATABASE_URL.
+# Deploys are triggered by the GitHub Actions pipeline (deploy hook) only after
+# tests pass, so auto-deploy on commit is switched off here.
+services:
+  - type: web
+    name: starclinch-backend
+    runtime: python
+    plan: free
+    region: singapore
+    branch: main
+    buildCommand: bash build.sh
+    startCommand: gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 2 --threads 4 --timeout 120 --access-logfile -
+    healthCheckPath: /api/health/
+    autoDeployTrigger: "off"
+    envVars:
+      - key: DJANGO_SETTINGS_MODULE
+        value: config.settings.prod
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DEBUG
+        value: "False"
+      - key: SITE_NAME
+        value: StarClinch Demo
+      - key: EMAIL_PROVIDER
+        value: postmark
+      - key: WHATSAPP_API_VERSION
+        value: v23.0
+      - key: NOTIFICATION_WORKERS
+        value: "4"
+      # ---- set these in the Render dashboard (never committed) ----
+      - key: DATABASE_URL
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+      - key: CSRF_TRUSTED_ORIGINS
+        sync: false
+      - key: WHATSAPP_ACCESS_TOKEN
+        sync: false
+      - key: PHONE_NUMBER_ID
+        sync: false
+      - key: WHATSAPP_BUSINESS_ACCOUNT_ID
+        sync: false
+      - key: POSTMARKAPP_TOKEN
+        sync: false
+      - key: POSTMARK_FROM_EMAIL
+        sync: false
+      - key: ONESIGNAL_APP_ID
+        sync: false
+      - key: ONESIGNAL_REST_API_KEY
+        sync: false
+      - key: CRON_SECRET
+        sync: false
+      - key: DJANGO_SUPERUSER_EMAIL
+        sync: false
+      - key: DJANGO_SUPERUSER_PASSWORD
+        sync: false
