@@ -118,7 +118,9 @@ def test_refresh_does_not_fire(api_client, user, fire):
 @pytest.mark.django_db
 def test_me_get_and_patch(api_client, user):
     api_client.force_authenticate(user)
-    assert api_client.get(reverse("auth:me")).json()["email"] == user.email
+    me = api_client.get(reverse("auth:me")).json()
+    assert me["email"] == user.email
+    assert me["push_external_id"] == f"user_{user.pk}"  # what the browser passes to OneSignal
 
     response = api_client.patch(
         reverse("auth:me"), {"first_name": "Asha K", "email": "hacker@example.com"}
@@ -126,6 +128,8 @@ def test_me_get_and_patch(api_client, user):
     assert response.status_code == 200
     assert response.json()["first_name"] == "Asha K"
     assert response.json()["email"] == "asha@example.com"  # read-only
+    ignored = api_client.patch(reverse("auth:me"), {"push_external_id": "user_999"})
+    assert ignored.json()["push_external_id"] == f"user_{user.pk}"  # read-only
 
     bad = api_client.patch(reverse("auth:me"), {"phone_number": "98765"})
     assert bad.status_code == 400

@@ -53,7 +53,7 @@ def test_override_recipient_and_context(admin_client, full_matrix, mock_provider
 def test_webpush_targets_this_browser(admin_client, admin_user, full_matrix, mock_providers):
     tpl = cell("login", "webpush")
     body = admin_client.post(send_url(tpl), {}, format="json").json()
-    assert NotificationLog.objects.get(pk=body["log_id"]).recipient == str(admin_user.pk)
+    assert NotificationLog.objects.get(pk=body["log_id"]).recipient == f"user_{admin_user.pk}"
 
     admin_user.push_subscription_id = "sub-123456789"
     admin_user.save()
@@ -127,7 +127,8 @@ def test_throttle(admin_client, full_matrix, mock_providers):
     [
         ("asha@example.com", "email", "a***@example.com"),
         ("919876543210", "whatsapp", "+91******3210"),
-        ("42", "webpush", "user #42"),
+        ("user_42", "webpush", "user #42"),
+        ("42", "webpush", "user #42"),  # logs written before the user_ prefix
         ("", "email", ""),
     ],
 )

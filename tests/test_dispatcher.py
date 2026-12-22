@@ -23,7 +23,7 @@ def test_fires_all_enabled_channels(
     assert {log.provider_message_id for log in logs} == {"wamid.1", "pm-1", "notif-1"}
     assert all(log.sent_at and log.source == "event" for log in logs)
     assert logs.get(channel="whatsapp").recipient == "919876543210"
-    assert logs.get(channel="webpush").recipient == str(user.pk)
+    assert logs.get(channel="webpush").recipient == f"user_{user.pk}"
 
 
 @pytest.mark.django_db

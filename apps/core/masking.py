@@ -31,5 +31,6 @@ def mask_recipient(value: str | None, channel: str) -> str:
     if channel == "webpush":
         if value.startswith("sub:"):
             return f"browser {mask_generic(value[4:])}"
-        return f"user #{value}"  # OneSignal external_id = our user id
+        # OneSignal external_id = "user_<id>" (older logs hold the bare id)
+        return f"user #{value.removeprefix('user_')}"
     return mask_generic(value)

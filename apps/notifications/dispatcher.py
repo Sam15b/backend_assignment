@@ -231,7 +231,7 @@ def resolve_test_recipient(template: Template, admin, to: str | None) -> str:
         return normalise_number(admin.phone_number)
     if admin.push_subscription_id:
         return subscription_recipient(admin.push_subscription_id)
-    return str(admin.pk)  # any browser linked to the admin's account
+    return admin.push_external_id  # any browser linked to the admin's account
 
 
 def send_test_message(template: Template, admin, *, to: str | None = None, context=None):

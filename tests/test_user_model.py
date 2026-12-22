@@ -26,7 +26,14 @@ def test_email_required(django_user_model):
 @pytest.mark.django_db
 def test_channel_helpers(user):
     assert user.whatsapp_number == "919876543210"
-    assert user.push_external_id == str(user.pk)
+    assert user.push_external_id == f"user_{user.pk}"
+
+
+@pytest.mark.django_db
+def test_push_external_id_avoids_onesignal_blocked_ids(django_user_model):
+    """OneSignal rejects bare ids like "1"; ours are always namespaced."""
+    first = django_user_model(pk=1, email="first@example.com")
+    assert first.push_external_id == "user_1"
 
 
 @pytest.mark.django_db
