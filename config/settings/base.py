@@ -184,6 +184,7 @@ CRON_SECRET = env("CRON_SECRET", default="")
 NOTIFICATION_WORKERS = env.int("NOTIFICATION_WORKERS", default=4)
 NOTIFICATION_SYNC = env.bool("NOTIFICATION_SYNC", default=False)  # True = send inline (tests)
 PROVIDER_TIMEOUT_SECONDS = env.int("PROVIDER_TIMEOUT_SECONDS", default=10)
+PROVIDER_RETRY_BACKOFF_SECONDS = 1.0  # one retry on 5xx / timeout
 
 # --------------------------------------------------------------------------- logging
 LOGGING = {
