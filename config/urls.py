@@ -10,5 +10,6 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/", include("apps.core.urls")),
     path("api/auth/", include("apps.accounts.urls")),
+    path("api/admin/", include("apps.notifications.api.urls")),
     path("api/push/subscription/", PushSubscriptionView.as_view(), name="push-subscription"),
 ]
