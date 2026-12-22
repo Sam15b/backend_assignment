@@ -1,13 +1,21 @@
-from rest_framework import status, viewsets
+from django.db import IntegrityError, transaction
+from django.db.models import Prefetch
+from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from apps.core.exceptions import Conflict
 from apps.core.permissions import IsAdmin
 from apps.notifications import dispatcher
-from apps.notifications.models import Trigger
+from apps.notifications.models import CHANNELS, Template, Trigger
 
-from .serializers import FireTriggerSerializer, TriggerSerializer
+from .serializers import (
+    FireTriggerSerializer,
+    TemplateSerializer,
+    ToggleSerializer,
+    TriggerSerializer,
+)
 
 
 class TriggerViewSet(viewsets.ModelViewSet):
@@ -43,3 +51,74 @@ class TriggerViewSet(viewsets.ModelViewSet):
             {"trigger": trigger.key, "user_id": user.pk, "log_ids": log_ids},
             status=status.HTTP_200_OK,
         )
+
+
+def template_queryset():
+    """Templates with whatever the read serializer needs, without N+1 queries."""
+    return Template.objects.select_related("trigger")
+
+
+class TemplateViewSet(
+    mixins.CreateModelMixin,
+    mixins.RetrieveModelMixin,
+    mixins.UpdateModelMixin,
+    mixins.DestroyModelMixin,
+    viewsets.GenericViewSet,
+):
+    """One cell of the matrix: create, edit, delete, toggle (+ preview/test/WhatsApp later)."""
+
+    permission_classes = [IsAdmin]
+    serializer_class = TemplateSerializer
+    http_method_names = ["get", "post", "patch", "delete", "options"]
+
+    def get_queryset(self):
+        return template_queryset()
+
+    def perform_create(self, serializer):
+        try:
+            with transaction.atomic():
+                serializer.save(updated_by=self.request.user)
+        except IntegrityError as exc:  # concurrent create of the same cell
+            raise Conflict("This cell already has a template.", code="cell_taken") from exc
+
+    def perform_update(self, serializer):
+        serializer.save(updated_by=self.request.user)
+
+    @action(detail=True, methods=["post"])
+    def toggle(self, request, pk=None):
+        template = self.get_object()
+        serializer = ToggleSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        template.is_enabled = serializer.validated_data["is_enabled"]
+        template.updated_by = request.user
+        # Only the flag changes: no content re-validation, no WhatsApp re-approval.
+        template.save(update_fields=["is_enabled", "updated_by", "updated_at"])
+        return Response(self.get_serializer(template).data)
+
+
+class NotificationMatrixView(APIView):
+    """The whole Notification Settings screen in one call: rows = triggers, columns = channels."""
+
+    permission_classes = [IsAdmin]
+
+    def get(self, request):
+        triggers = Trigger.objects.order_by("order", "id").prefetch_related(
+            Prefetch("templates", queryset=Template.objects.order_by())
+        )
+        rows = []
+        for trigger in triggers:
+            by_channel = {tpl.channel: tpl for tpl in trigger.templates.all()}
+            rows.append(
+                {
+                    "trigger": TriggerSerializer(trigger).data,
+                    "cells": {
+                        channel: (
+                            TemplateSerializer(by_channel[channel]).data
+                            if channel in by_channel
+                            else None
+                        )
+                        for channel in CHANNELS
+                    },
+                }
+            )
+        return Response({"channels": [str(c) for c in CHANNELS], "rows": rows})
