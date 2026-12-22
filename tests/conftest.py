@@ -99,3 +99,17 @@ def clear_throttle_cache():
     cache.clear()
     yield
     cache.clear()
+
+
+@pytest.fixture(autouse=True)
+def block_real_http(monkeypatch):
+    """
+    No test may reach a real provider. ``responses`` patches the same method on top
+    of this guard while it is active, so mocked calls still work.
+    """
+    from requests.adapters import HTTPAdapter
+
+    def blocked(self, request, *args, **kwargs):
+        raise RuntimeError(f"Real HTTP call attempted in tests: {request.method} {request.url}")
+
+    monkeypatch.setattr(HTTPAdapter, "send", blocked)

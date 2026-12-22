@@ -130,8 +130,8 @@ REST_FRAMEWORK = {
         "rest_framework.throttling.ScopedRateThrottle",  # only views with throttle_scope
     ],
     "DEFAULT_THROTTLE_RATES": {
-        "anon": "60/min",
-        "user": "240/min",
+        "anon": "30/min",
+        "user": "120/min",
         "login": "10/min",
         "password_reset": "5/min",
         "test_send": "10/min",
