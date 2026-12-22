@@ -21,7 +21,7 @@ triggers, templates, on/off switches and variable mappings, and sends notificati
 
 When the website code calls `fire_trigger("login", user, context)`, the dispatcher looks at the three
 cells of that row and, for each one, sends the message only if the cell has a template, the toggle is
-on, the template is ready (complete and, for WhatsApp, approved by Meta), the row is active and the
+on, the template is ready (complete; in WhatsApp template mode also approved by Meta), the row is active and the
 user has a recipient on that channel. Every outcome — sent, failed or skipped with a reason — is
 written to `NotificationLog`. Sending runs on a small thread pool after the database transaction
 commits, so a slow provider never slows down login.
@@ -80,7 +80,17 @@ Every error has the same shape: `{"detail": "...", "code": "...", "errors": {"fi
 | GET | `/admin/logs/summary/` | last 24 h counts per channel |
 | POST | `/cron/inactivity/` | header `X-Cron-Secret` → `{"checked","fired"}` |
 
-### WhatsApp template lifecycle
+### WhatsApp send mode (`WHATSAPP_SEND_MODE`)
+
+- **`text` (default):** the body is rendered with its `{{variables}}` and sent as a normal WhatsApp text
+  message. There is no Meta template and no approval step; `submit`/`sync` return `409 whatsapp_text_mode`.
+  WhatsApp only delivers text messages inside the **24-hour window** after the recipient messaged the
+  business number, so each demo phone should send "hi" to the Meta test number first. A closed window
+  shows a readable error (Meta code 131047) in Logs and Test send.
+- **`template`:** the full Meta template lifecycle below. Set this on Render to switch back; no migration
+  is needed.
+
+### WhatsApp template lifecycle (template mode)
 
 `DRAFT → submit → PENDING → sync → APPROVED` (or `REJECTED` with Meta's reason). Templates are
 registered as `<trigger>_whatsapp_v<N>`. Editing the text of a submitted template sets it back to
@@ -130,6 +140,7 @@ See `.env.example` for the full list.
 | `DATABASE_URL` | Neon Postgres URL with `?sslmode=require` |
 | `FRONTEND_URL`, `CORS_ALLOWED_ORIGINS`, `CSRF_TRUSTED_ORIGINS` | Vercel URL (reset links and push click URLs use `FRONTEND_URL`) |
 | `WHATSAPP_ACCESS_TOKEN`, `PHONE_NUMBER_ID`, `WHATSAPP_BUSINESS_ACCOUNT_ID`, `WHATSAPP_API_VERSION` | Meta WhatsApp Cloud API sandbox |
+| `WHATSAPP_SEND_MODE` | `text` (default: plain text with variables filled in, no approval) or `template` (Meta templates + approval) |
 | `EMAIL_PROVIDER` | `postmark` (default), `brevo` or `console` |
 | `POSTMARKAPP_TOKEN`, `POSTMARK_FROM_EMAIL` | Postmark server token + verified sender |
 | `BREVO_API_KEY`, `BREVO_FROM_EMAIL` | only if `EMAIL_PROVIDER=brevo` |
@@ -145,7 +156,8 @@ to Brevo needs only `EMAIL_PROVIDER=brevo` and its two variables.
 ## Sandbox notes
 
 - **WhatsApp:** only numbers on the Meta test recipient list receive messages. Set the admin's phone
-  number on the Profile page so test sends reach it. The temporary access token expires after about
+  number on the Profile page so test sends reach it. In text mode, send "hi" from each phone to the
+  business number to open the 24-hour window. The temporary access token expires after about
   24 h: update `WHATSAPP_ACCESS_TOKEN` on Render, or use a System User token.
 - **OneSignal:** an app is bound to one origin (the Vercel URL). Use a separate app for `localhost`.
 - **Inactivity cron:** `.github/workflows/inactivity-cron.yml` runs every 15 minutes. It needs the

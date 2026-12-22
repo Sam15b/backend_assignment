@@ -10,6 +10,7 @@ from pathlib import Path
 
 import dj_database_url
 import environ
+from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
@@ -166,6 +167,12 @@ WHATSAPP_ACCESS_TOKEN = env("WHATSAPP_ACCESS_TOKEN", default="")
 WHATSAPP_PHONE_NUMBER_ID = env("PHONE_NUMBER_ID", default="")
 WHATSAPP_BUSINESS_ACCOUNT_ID = env("WHATSAPP_BUSINESS_ACCOUNT_ID", default="")
 WHATSAPP_API_VERSION = env("WHATSAPP_API_VERSION", default="v23.0")
+# "text": render {{variables}} and send a plain text message (no Meta template/approval;
+#         WhatsApp only delivers it inside the 24-hour window after the user messaged us).
+# "template": register templates with Meta and send approved templates (BE-08).
+WHATSAPP_SEND_MODE = env("WHATSAPP_SEND_MODE", default="text").strip().lower()
+if WHATSAPP_SEND_MODE not in ("text", "template"):
+    raise ImproperlyConfigured("WHATSAPP_SEND_MODE must be 'text' or 'template'.")
 
 # Email: postmark | brevo | console
 EMAIL_PROVIDER = env("EMAIL_PROVIDER", default="console")

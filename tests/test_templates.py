@@ -49,7 +49,7 @@ def test_create_each_channel_valid(admin_client, admin_user, empty_triggers, cha
     if channel == "whatsapp":
         assert body["wa_status"] == "DRAFT"
         assert body["wa_name"] == "login_whatsapp_v1"
-        assert body["is_ready"] is False
+        assert body["is_ready"] is True  # plain-text mode: no approval needed (CR-01)
     else:
         assert body["wa_status"] is None
         assert body["is_ready"] is True
@@ -131,6 +131,7 @@ def test_is_enabled_not_writable_via_patch(admin_client, empty_triggers):
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("template_mode")
 def test_whatsapp_edit_resets_status(admin_client, empty_triggers):
     tpl = Template.objects.get(
         pk=create(admin_client, empty_triggers["login"], "whatsapp").json()["id"]

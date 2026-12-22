@@ -9,6 +9,9 @@ from apps.notifications.channels.whatsapp import WhatsAppChannel
 from apps.notifications.models import Template, WaStatus
 from apps.notifications.rendering import RenderedMessage, render_template
 
+# BE-08: the Meta template lifecycle. Plain-text mode is covered in test_whatsapp_text_mode.py.
+pytestmark = pytest.mark.usefixtures("template_mode")
+
 GRAPH = "https://graph.facebook.com/v23.0"
 TEMPLATES_URL = f"{GRAPH}/waba-1/message_templates"
 MESSAGES_URL = f"{GRAPH}/phone-1/messages"

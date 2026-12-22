@@ -63,6 +63,7 @@ def test_webpush_targets_this_browser(admin_client, admin_user, full_matrix, moc
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("template_mode")
 def test_whatsapp_requires_approved(admin_client, full_matrix):
     tpl = cell("login", "whatsapp")
     Template.objects.filter(pk=tpl.pk).update(wa_status=WaStatus.PENDING)

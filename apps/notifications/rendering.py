@@ -14,6 +14,7 @@ from django.utils import timezone
 from django.utils.html import escape, linebreaks, urlize
 from rest_framework.exceptions import ValidationError
 
+from .meta import needs_approval
 from .registry import variables_for
 
 VAR_RE = re.compile(r"\{\{\s*([a-z_][a-z0-9_]*)\s*\}\}")
@@ -176,8 +177,11 @@ def render_template(template, ctx: dict) -> RenderedMessage:
             body=render(template.body, ctx),
             url=absolute_url(url),
         )
-    # whatsapp: use the mapping stored at submit time so an approved Meta template
-    # always gets its parameters in the order it was approved with.
+    # whatsapp, plain-text mode (CR-01): the filled-in body is the whole message.
+    if not needs_approval():
+        return RenderedMessage(body=render(template.body, ctx))
+    # whatsapp, template mode: use the mapping stored at submit time so an approved
+    # Meta template always gets its parameters in the order it was approved with.
     mapping = template.variable_mapping or whatsapp_mapping(template.body)[0]
     return RenderedMessage(
         body=render(template.body, ctx),

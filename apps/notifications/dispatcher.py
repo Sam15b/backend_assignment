@@ -27,6 +27,7 @@ from rest_framework.exceptions import ValidationError
 from apps.accounts.models import phone_validator
 from apps.core.exceptions import Conflict
 
+from . import meta
 from .channels import get_channel
 from .channels.webpush import subscription_recipient
 from .channels.whatsapp import normalise_number
@@ -60,7 +61,11 @@ def skip_reason(template: Template | None, recipient: str | None) -> str | None:
         return Skip.NO_TEMPLATE
     if not template.is_enabled:
         return Skip.TEMPLATE_DISABLED
-    if template.channel == Channel.WHATSAPP and template.wa_status != WaStatus.APPROVED:
+    if (
+        template.channel == Channel.WHATSAPP
+        and meta.needs_approval()
+        and template.wa_status != WaStatus.APPROVED
+    ):
         return Skip.NOT_APPROVED
     if not template.is_complete:
         return Skip.INCOMPLETE
@@ -237,9 +242,13 @@ def resolve_test_recipient(template: Template, admin, to: str | None) -> str:
 def send_test_message(template: Template, admin, *, to: str | None = None, context=None):
     """
     Send one template right now with sample data, regardless of its toggle and the
-    trigger row switch. WhatsApp still has to be approved by Meta.
+    trigger row switch. In template mode WhatsApp still has to be approved by Meta.
     """
-    if template.channel == Channel.WHATSAPP and template.wa_status != WaStatus.APPROVED:
+    if (
+        template.channel == Channel.WHATSAPP
+        and meta.needs_approval()
+        and template.wa_status != WaStatus.APPROVED
+    ):
         raise Conflict(
             "Submit and sync until APPROVED before testing.", code="whatsapp_not_approved"
         )

@@ -1,4 +1,11 @@
-"""WhatsApp Cloud API channel: sends an approved template to a phone number."""
+"""
+WhatsApp Cloud API channel.
+
+Plain-text mode (default, CR-01): sends the rendered body as a ``text`` message —
+no Meta template or approval, but WhatsApp only delivers it inside the 24-hour
+window after the recipient messaged the business number.
+Template mode (BE-08): sends an approved template with positional parameters.
+"""
 
 from django.conf import settings
 
@@ -21,6 +28,14 @@ class WhatsAppChannel:
         return number or None
 
     def build_payload(self, recipient: str, message: RenderedMessage) -> dict:
+        if not meta.needs_approval():
+            return {
+                "messaging_product": "whatsapp",
+                "recipient_type": "individual",
+                "to": normalise_number(recipient),
+                "type": "text",
+                "text": {"preview_url": False, "body": message.body},
+            }
         template = {"name": message.wa_name, "language": {"code": message.wa_language or "en_US"}}
         if message.wa_parameters:
             template["components"] = [
@@ -41,8 +56,10 @@ class WhatsAppChannel:
             return SendResult(
                 ok=False, error="WhatsApp is not configured (access token / phone number id)."
             )
-        if not message.wa_name:
+        if meta.needs_approval() and not message.wa_name:
             return SendResult(ok=False, error="Template not found — submit and sync first.")
+        if not meta.needs_approval() and not (message.body or "").strip():
+            return SendResult(ok=False, error="Message is empty.")
         result = request_json(
             "POST",
             meta.graph_url(f"{settings.WHATSAPP_PHONE_NUMBER_ID}/messages"),
