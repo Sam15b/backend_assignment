@@ -2,9 +2,11 @@ from django.contrib.auth import get_user_model
 from rest_framework import serializers
 
 from apps.core.exceptions import Conflict
+from apps.core.masking import mask_recipient
 from apps.notifications.models import (
     REQUIRED_FIELDS,
     Channel,
+    NotificationLog,
     Template,
     Trigger,
     WaCategory,
@@ -279,3 +281,46 @@ class TestSendSerializer(serializers.Serializer):
     context = serializers.DictField(
         child=serializers.CharField(allow_blank=True), required=False, default=dict
     )
+
+
+class NotificationLogSerializer(serializers.ModelSerializer):
+    trigger_name = serializers.SerializerMethodField()
+    user_email = serializers.SerializerMethodField()
+    recipient = serializers.SerializerMethodField()
+    skip_reason = serializers.SerializerMethodField()
+    error = serializers.SerializerMethodField()
+
+    class Meta:
+        model = NotificationLog
+        fields = [
+            "id",
+            "trigger_key",
+            "trigger_name",
+            "channel",
+            "user_email",
+            "recipient",
+            "status",
+            "skip_reason",
+            "error",
+            "provider_message_id",
+            "is_test",
+            "source",
+            "rendered",
+            "created_at",
+            "sent_at",
+        ]
+
+    def get_trigger_name(self, obj) -> str:
+        return obj.trigger.name if obj.trigger_id else obj.trigger_key
+
+    def get_user_email(self, obj) -> str | None:
+        return obj.user.email if obj.user_id else None
+
+    def get_recipient(self, obj) -> str:
+        return mask_recipient(obj.recipient, obj.channel)
+
+    def get_skip_reason(self, obj) -> str | None:
+        return obj.skip_reason or None
+
+    def get_error(self, obj) -> str | None:
+        return obj.error or None
