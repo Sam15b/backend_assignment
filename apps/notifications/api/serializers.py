@@ -272,3 +272,10 @@ class PreviewSerializer(serializers.Serializer):
     context = serializers.DictField(
         child=serializers.CharField(allow_blank=True), required=False, default=dict
     )
+
+
+class TestSendSerializer(serializers.Serializer):
+    to = serializers.CharField(required=False, allow_blank=True, max_length=255)
+    context = serializers.DictField(
+        child=serializers.CharField(allow_blank=True), required=False, default=dict
+    )

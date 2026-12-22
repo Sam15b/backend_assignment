@@ -89,3 +89,13 @@ def mock_providers(settings):
         )
         rsps.post(ONESIGNAL_URL, json={"id": "notif-1"})
         yield rsps
+
+
+@pytest.fixture(autouse=True)
+def clear_throttle_cache():
+    """Throttle counters live in the cache; never let them leak between tests."""
+    from django.core.cache import cache
+
+    cache.clear()
+    yield
+    cache.clear()

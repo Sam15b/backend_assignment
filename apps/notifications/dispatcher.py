@@ -18,12 +18,20 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 
 from django.conf import settings
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.validators import validate_email
 from django.db import close_old_connections, transaction
 from django.utils import timezone
+from rest_framework.exceptions import ValidationError
+
+from apps.accounts.models import phone_validator
+from apps.core.exceptions import Conflict
 
 from .channels import get_channel
+from .channels.webpush import subscription_recipient
+from .channels.whatsapp import normalise_number
 from .models import CHANNELS, Channel, NotificationLog, Template, Trigger, WaStatus
-from .rendering import RenderedMessage, build_context, render_template
+from .rendering import RenderedMessage, build_context, render_template, sample_context
 
 logger = logging.getLogger(__name__)
 
@@ -190,3 +198,68 @@ def mark_stale_queued_logs_failed(now=None, minutes: int = 10) -> int:
     return NotificationLog.objects.filter(
         status=Status.QUEUED, created_at__lt=now - timedelta(minutes=minutes)
     ).update(status=Status.FAILED, error="worker_lost: the server restarted before sending.")
+
+
+# ----------------------------------------------------------------------------- test send
+
+
+def resolve_test_recipient(template: Template, admin, to: str | None) -> str:
+    """Override recipient (validated) or the admin's own address for this channel."""
+    channel = template.channel
+    to = (to or "").strip()
+    if to:
+        try:
+            if channel == Channel.EMAIL:
+                validate_email(to)
+            elif channel == Channel.WHATSAPP:
+                phone_validator(to if to.startswith("+") else f"+{to}")
+        except DjangoValidationError as exc:
+            raise ValidationError({"to": list(exc.messages)}) from exc
+        if channel == Channel.WHATSAPP:
+            return normalise_number(to)
+        if channel == Channel.WEBPUSH:
+            return subscription_recipient(to)
+        return to
+
+    if channel == Channel.EMAIL:
+        return admin.email
+    if channel == Channel.WHATSAPP:
+        if not admin.phone_number:
+            raise ValidationError(
+                {"to": ["Add your phone number in Profile (it must be in Meta's test list)."]}
+            )
+        return normalise_number(admin.phone_number)
+    if admin.push_subscription_id:
+        return subscription_recipient(admin.push_subscription_id)
+    return str(admin.pk)  # any browser linked to the admin's account
+
+
+def send_test_message(template: Template, admin, *, to: str | None = None, context=None):
+    """
+    Send one template right now with sample data, regardless of its toggle and the
+    trigger row switch. WhatsApp still has to be approved by Meta.
+    """
+    if template.channel == Channel.WHATSAPP and template.wa_status != WaStatus.APPROVED:
+        raise Conflict(
+            "Submit and sync until APPROVED before testing.", code="whatsapp_not_approved"
+        )
+    if not template.is_complete:
+        raise ValidationError(
+            {f: ["Required before you can test."] for f in template.missing_fields()}
+        )
+
+    recipient = resolve_test_recipient(template, admin, to)
+    ctx = sample_context(template.trigger, template, context)
+    log = NotificationLog.objects.create(
+        trigger=template.trigger,
+        trigger_key=template.trigger.key,
+        template=template,
+        channel=template.channel,
+        user=admin,
+        recipient=recipient,
+        status=Status.QUEUED,
+        is_test=True,
+        source=NotificationLog.Source.TEST,
+        rendered=render_template(template, ctx).as_dict(),
+    )
+    return deliver(log.pk)  # synchronous: the admin is waiting for the result

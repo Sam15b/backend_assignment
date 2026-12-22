@@ -7,9 +7,11 @@ from django.utils import timezone
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from apps.core.exceptions import Conflict
+from apps.core.masking import mask_recipient
 from apps.core.permissions import IsAdmin
 from apps.notifications import dispatcher, whatsapp_templates
 from apps.notifications.models import (
@@ -32,6 +34,7 @@ from .serializers import (
     FireTriggerSerializer,
     PreviewSerializer,
     TemplateSerializer,
+    TestSendSerializer,
     ToggleSerializer,
     TriggerSerializer,
 )
@@ -107,6 +110,13 @@ class TemplateViewSet(
     def get_queryset(self):
         return template_queryset()
 
+    def get_throttles(self):
+        if self.action == "test":
+            # 10 test sends/min per admin protects the free provider quotas.
+            self.throttle_scope = "test_send"
+            return [ScopedRateThrottle()]
+        return super().get_throttles()
+
     def perform_create(self, serializer):
         try:
             with transaction.atomic():
@@ -164,6 +174,29 @@ class TemplateViewSet(
             data["variable_mapping"] = template.variable_mapping or mapping
             data["meta_body"] = meta_body
         return Response(data)
+
+    @action(detail=True, methods=["post"])
+    def test(self, request, pk=None):
+        """Send this template to me now (ignores the toggle). Provider errors are 200 failed."""
+        template = self.get_object()
+        serializer = TestSendSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        log = dispatcher.send_test_message(
+            template,
+            request.user,
+            to=serializer.validated_data.get("to"),
+            context=serializer.validated_data["context"],
+        )
+        return Response(
+            {
+                "log_id": log.pk,
+                "status": log.status,
+                "provider_message_id": log.provider_message_id or None,
+                "error": log.error or None,
+                "recipient": mask_recipient(log.recipient, log.channel),
+                "rendered": log.rendered,
+            }
+        )
 
 
 class VariablesView(APIView):
