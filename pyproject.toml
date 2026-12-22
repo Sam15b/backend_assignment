@@ -12,6 +12,11 @@ extend-exclude = ["**/migrations/*", ".venv"]
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "DJ", "BLE"]
 
+[tool.ruff.lint.per-file-ignores]
+# Template content fields are nullable on purpose: the API contract returns null for
+# fields that don't belong to the cell's channel (e.g. "subject" on a push template).
+"apps/notifications/models.py" = ["DJ001"]
+
 [tool.ruff.lint.isort]
 known-first-party = ["apps", "config"]
 

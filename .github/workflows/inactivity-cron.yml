@@ -1,0 +1,27 @@
+name: Inactivity cron
+
+# Fires the "Not logged in for 1 day / 1 week" triggers. Render cron jobs are paid,
+# so GitHub Actions pings the secured endpoint every 15 minutes instead (this also
+# wakes a sleeping free Render instance). Run it by hand from the Actions tab for demos.
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch: {}
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call /api/cron/inactivity/
+        env:
+          BACKEND_URL: ${{ vars.BACKEND_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$BACKEND_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "::warning::Set the BACKEND_URL variable and CRON_SECRET secret to enable the cron."
+            exit 0
+          fi
+          curl -fsS -X POST "$BACKEND_URL/api/cron/inactivity/" \
+            -H "X-Cron-Secret: $CRON_SECRET" --max-time 90 --retry 2 --retry-delay 20
