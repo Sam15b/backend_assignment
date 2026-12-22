@@ -48,3 +48,44 @@ def seeded_triggers(db):
 
     call_command("seed_notifications", verbosity=0)
     return {t.key: t for t in Trigger.objects.all()}
+
+
+@pytest.fixture
+def full_matrix(seeded_triggers):
+    """Every login/logout cell filled and enabled; WhatsApp approved."""
+    from apps.notifications.models import Template, WaStatus
+
+    call_command("seed_notifications", "--with-templates", verbosity=0)
+    Template.objects.update(is_enabled=True)
+    Template.objects.filter(channel="whatsapp").update(
+        wa_status=WaStatus.APPROVED, wa_template_id="tpl"
+    )
+    return seeded_triggers
+
+
+@pytest.fixture
+def mock_providers(settings):
+    """Configure all three providers and mock their APIs. No real HTTP leaves the test."""
+    import responses
+
+    from apps.notifications.channels.email import POSTMARK_URL
+    from apps.notifications.channels.webpush import ONESIGNAL_URL
+
+    settings.EMAIL_PROVIDER = "postmark"
+    settings.POSTMARKAPP_TOKEN = "pm-token"
+    settings.POSTMARK_FROM_EMAIL = "sender@example.com"
+    settings.WHATSAPP_ACCESS_TOKEN = "meta-token"
+    settings.WHATSAPP_PHONE_NUMBER_ID = "phone-1"
+    settings.WHATSAPP_BUSINESS_ACCOUNT_ID = "waba-1"
+    settings.WHATSAPP_API_VERSION = "v23.0"
+    settings.ONESIGNAL_APP_ID = "app-1"
+    settings.ONESIGNAL_REST_API_KEY = "os-key"
+
+    with responses.RequestsMock(assert_all_requests_are_fired=False) as rsps:
+        rsps.post(POSTMARK_URL, json={"ErrorCode": 0, "MessageID": "pm-1"})
+        rsps.post(
+            "https://graph.facebook.com/v23.0/phone-1/messages",
+            json={"messages": [{"id": "wamid.1"}]},
+        )
+        rsps.post(ONESIGNAL_URL, json={"id": "notif-1"})
+        yield rsps

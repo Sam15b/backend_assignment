@@ -160,7 +160,12 @@ class TemplateSerializer(serializers.ModelSerializer):
         return extract_variables(obj.subject, obj.title, obj.body, obj.body_html)
 
     def get_last_test(self, obj):
-        log = getattr(obj, "last_test_log", None)
+        if hasattr(obj, "last_test_log"):  # pre-attached by the matrix (no N+1)
+            log = obj.last_test_log
+        elif obj.pk:
+            log = obj.logs.filter(is_test=True).order_by("-created_at", "-id").first()
+        else:
+            log = None
         if log is None:
             return None
         return {"status": log.status, "at": log.created_at, "error": log.error or None}

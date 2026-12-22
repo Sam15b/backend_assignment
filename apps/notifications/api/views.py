@@ -2,7 +2,7 @@ import logging
 from datetime import timedelta
 
 from django.db import IntegrityError, transaction
-from django.db.models import Prefetch
+from django.db.models import OuterRef, Prefetch, Subquery
 from django.utils import timezone
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
@@ -12,7 +12,14 @@ from rest_framework.views import APIView
 from apps.core.exceptions import Conflict
 from apps.core.permissions import IsAdmin
 from apps.notifications import dispatcher, whatsapp_templates
-from apps.notifications.models import CHANNELS, Channel, Template, Trigger, WaStatus
+from apps.notifications.models import (
+    CHANNELS,
+    Channel,
+    NotificationLog,
+    Template,
+    Trigger,
+    WaStatus,
+)
 from apps.notifications.registry import COMMON, describe, specific_variables_for
 from apps.notifications.rendering import (
     missing_variables,
@@ -62,8 +69,19 @@ class TriggerViewSet(viewsets.ModelViewSet):
             context["days_inactive"] = str(max(1, (trigger.inactivity_minutes or 0) // 1440))
 
         log_ids = dispatcher.fire_trigger(trigger.key, user, context, source="manual")
+        logs = NotificationLog.objects.filter(pk__in=log_ids).order_by("id")
+        results = [
+            {
+                "log_id": log.pk,
+                "channel": log.channel,
+                "status": log.status,
+                "skip_reason": log.skip_reason or None,
+                "error": log.error or None,
+            }
+            for log in logs
+        ]
         return Response(
-            {"trigger": trigger.key, "user_id": user.pk, "log_ids": log_ids},
+            {"trigger": trigger.key, "user_id": user.pk, "log_ids": log_ids, "results": results},
             status=status.HTTP_200_OK,
         )
 
@@ -169,11 +187,19 @@ class NotificationMatrixView(APIView):
     permission_classes = [IsAdmin]
 
     def get(self, request):
-        triggers = Trigger.objects.order_by("order", "id").prefetch_related(
-            Prefetch("templates", queryset=Template.objects.order_by())
+        latest_test = (
+            NotificationLog.objects.filter(template=OuterRef("pk"), is_test=True)
+            .order_by("-created_at", "-id")
+            .values("pk")[:1]
         )
-        triggers = list(triggers)
+        templates_qs = Template.objects.order_by().annotate(last_test_id=Subquery(latest_test))
+        triggers = list(
+            Trigger.objects.order_by("order", "id").prefetch_related(
+                Prefetch("templates", queryset=templates_qs)
+            )
+        )
         self.auto_sync_pending(triggers)
+        self.attach_last_tests(triggers)
         rows = []
         for trigger in triggers:
             by_channel = {tpl.channel: tpl for tpl in trigger.templates.all()}
@@ -191,6 +217,14 @@ class NotificationMatrixView(APIView):
                 }
             )
         return Response({"channels": [str(c) for c in CHANNELS], "rows": rows})
+
+    @staticmethod
+    def attach_last_tests(triggers):
+        templates = [tpl for t in triggers for tpl in t.templates.all()]
+        ids = [tpl.last_test_id for tpl in templates if tpl.last_test_id]
+        logs = NotificationLog.objects.in_bulk(ids) if ids else {}
+        for tpl in templates:
+            tpl.last_test_log = logs.get(tpl.last_test_id)
 
     @staticmethod
     def auto_sync_pending(triggers):

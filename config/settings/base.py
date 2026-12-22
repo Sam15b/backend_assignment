@@ -183,6 +183,8 @@ ONESIGNAL_REST_API_KEY = env("ONESIGNAL_REST_API_KEY", default="")
 CRON_SECRET = env("CRON_SECRET", default="")
 NOTIFICATION_WORKERS = env.int("NOTIFICATION_WORKERS", default=4)
 NOTIFICATION_SYNC = env.bool("NOTIFICATION_SYNC", default=False)  # True = send inline (tests)
+# Log "skipped: no_template" for empty cells too (set False to reduce noise).
+NOTIFICATION_LOG_EMPTY_CELLS = env.bool("NOTIFICATION_LOG_EMPTY_CELLS", default=True)
 PROVIDER_TIMEOUT_SECONDS = env.int("PROVIDER_TIMEOUT_SECONDS", default=10)
 PROVIDER_RETRY_BACKOFF_SECONDS = 1.0  # one retry on 5xx / timeout
 

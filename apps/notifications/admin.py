@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Template, Trigger
+from .models import NotificationLog, Template, Trigger
 
 
 @admin.register(Trigger)
@@ -17,3 +17,27 @@ class TemplateAdmin(admin.ModelAdmin):
     list_filter = ["channel", "is_enabled", "wa_status", "trigger"]
     search_fields = ["subject", "title", "body", "wa_name"]
     raw_id_fields = ["updated_by"]
+
+
+@admin.register(NotificationLog)
+class NotificationLogAdmin(admin.ModelAdmin):
+    """Read-only fallback view of every send attempt."""
+
+    list_display = [
+        "created_at",
+        "trigger_key",
+        "channel",
+        "user",
+        "status",
+        "skip_reason",
+        "is_test",
+    ]
+    list_filter = ["status", "channel", "is_test", "source", "trigger_key"]
+    search_fields = ["user__email", "recipient", "provider_message_id", "error"]
+    date_hierarchy = "created_at"
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False

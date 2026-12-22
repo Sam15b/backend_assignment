@@ -141,3 +141,65 @@ class Template(models.Model):
 
     def build_wa_name(self) -> str:
         return f"{self.trigger.key}_whatsapp_v{self.wa_version}"
+
+
+class NotificationLog(models.Model):
+    """Every send attempt (real fire or test), including skips, so the admin sees why."""
+
+    class Status(models.TextChoices):
+        QUEUED = "queued"
+        SENT = "sent"
+        FAILED = "failed"
+        SKIPPED = "skipped"
+
+    class Source(models.TextChoices):
+        EVENT = "event"
+        CRON = "cron"
+        MANUAL = "manual"
+        TEST = "test"
+
+    class SkipReason(models.TextChoices):
+        TRIGGER_INACTIVE = "trigger_inactive"
+        NO_TEMPLATE = "no_template"
+        TEMPLATE_DISABLED = "template_disabled"
+        NOT_APPROVED = "not_approved"
+        INCOMPLETE = "incomplete"
+        MISSING_RECIPIENT = "missing_recipient"
+
+    trigger = models.ForeignKey(
+        Trigger, on_delete=models.SET_NULL, null=True, blank=True, related_name="logs"
+    )
+    trigger_key = models.CharField(max_length=50)  # survives trigger deletion
+    template = models.ForeignKey(
+        Template, on_delete=models.SET_NULL, null=True, blank=True, related_name="logs"
+    )
+    channel = models.CharField(max_length=20, choices=Channel.choices, blank=True)
+    user = models.ForeignKey(
+        "accounts.User",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="notification_logs",
+    )
+    recipient = models.CharField(max_length=255, blank=True)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.QUEUED)
+    skip_reason = models.CharField(max_length=30, choices=SkipReason.choices, blank=True)
+    error = models.TextField(blank=True)
+    provider_message_id = models.CharField(max_length=255, blank=True)
+    rendered = models.JSONField(default=dict, blank=True)
+    is_test = models.BooleanField(default=False)
+    source = models.CharField(max_length=10, choices=Source.choices, default=Source.EVENT)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    sent_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        indexes = [
+            models.Index(
+                fields=["trigger", "channel", "status"], name="log_trigger_channel_status"
+            ),
+            models.Index(fields=["template", "is_test", "-created_at"], name="log_template_tests"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.trigger_key} · {self.channel or '-'} · {self.status}"
