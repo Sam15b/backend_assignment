@@ -117,7 +117,7 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 # --------------------------------------------------------------------------- API
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
-        "rest_framework_simplejwt.authentication.JWTAuthentication",
+        "apps.accounts.authentication.TrackingJWTAuthentication",
     ],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
@@ -127,11 +127,13 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_CLASSES": [
         "rest_framework.throttling.AnonRateThrottle",
         "rest_framework.throttling.UserRateThrottle",
+        "rest_framework.throttling.ScopedRateThrottle",  # only views with throttle_scope
     ],
     "DEFAULT_THROTTLE_RATES": {
         "anon": "60/min",
         "user": "240/min",
         "login": "10/min",
+        "password_reset": "5/min",
         "test_send": "10/min",
     },
 }
