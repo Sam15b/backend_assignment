@@ -11,7 +11,7 @@ from apps.notifications.models import (
     WaStatus,
     trigger_key_validator,
 )
-from apps.notifications.rendering import extract_variables
+from apps.notifications.rendering import extract_variables, validate_variables
 
 User = get_user_model()
 
@@ -220,7 +220,9 @@ class TemplateSerializer(serializers.ModelSerializer):
         return attrs
 
     def validate_content_variables(self, trigger, channel, attrs, value):
-        """Hook for BE-06 (unknown variables, malformed braces)."""
+        """Unknown ``{{variables}}`` for this trigger or broken braces -> field errors."""
+        fields = ("subject", "title", "body", "body_html", "url")
+        validate_variables(trigger, {f: value(f) for f in fields if f in CHANNEL_FIELDS[channel]})
 
     # --- persistence ----------------------------------------------------------
     def create(self, validated_data):
@@ -259,3 +261,9 @@ class TemplateSerializer(serializers.ModelSerializer):
 
 class ToggleSerializer(serializers.Serializer):
     is_enabled = serializers.BooleanField()
+
+
+class PreviewSerializer(serializers.Serializer):
+    context = serializers.DictField(
+        child=serializers.CharField(allow_blank=True), required=False, default=dict
+    )

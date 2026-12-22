@@ -12,5 +12,6 @@ router.register("templates", views.TemplateViewSet, basename="template")
 
 urlpatterns = [
     path("notification-matrix/", views.NotificationMatrixView.as_view(), name="matrix"),
+    path("variables/", views.VariablesView.as_view(), name="variables"),
     path("", include(router.urls)),
 ]

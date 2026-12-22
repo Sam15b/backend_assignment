@@ -8,10 +8,18 @@ from rest_framework.views import APIView
 from apps.core.exceptions import Conflict
 from apps.core.permissions import IsAdmin
 from apps.notifications import dispatcher
-from apps.notifications.models import CHANNELS, Template, Trigger
+from apps.notifications.models import CHANNELS, Channel, Template, Trigger
+from apps.notifications.registry import COMMON, describe, specific_variables_for
+from apps.notifications.rendering import (
+    missing_variables,
+    render_template,
+    sample_context,
+    whatsapp_mapping,
+)
 
 from .serializers import (
     FireTriggerSerializer,
+    PreviewSerializer,
     TemplateSerializer,
     ToggleSerializer,
     TriggerSerializer,
@@ -94,6 +102,36 @@ class TemplateViewSet(
         # Only the flag changes: no content re-validation, no WhatsApp re-approval.
         template.save(update_fields=["is_enabled", "updated_by", "updated_at"])
         return Response(self.get_serializer(template).data)
+
+    @action(detail=True, methods=["post"])
+    def preview(self, request, pk=None):
+        """Render with samples ⊕ sample_values ⊕ given context, exactly as a send would."""
+        template = self.get_object()
+        serializer = PreviewSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        ctx = sample_context(template.trigger, template, serializer.validated_data["context"])
+        rendered = render_template(template, ctx).as_dict()
+        data = {"rendered": rendered, "missing": missing_variables(template, ctx)}
+        if template.channel == Channel.WHATSAPP:
+            mapping, meta_body = whatsapp_mapping(template.body)
+            data["variable_mapping"] = template.variable_mapping or mapping
+            data["meta_body"] = meta_body
+        return Response(data)
+
+
+class VariablesView(APIView):
+    """Which variables each trigger offers (for the editor's variable picker)."""
+
+    permission_classes = [IsAdmin]
+
+    def get(self, request):
+        triggers = Trigger.objects.order_by("order", "id")
+        return Response(
+            {
+                "common": describe(COMMON),
+                "by_trigger": {t.key: describe(specific_variables_for(t)) for t in triggers},
+            }
+        )
 
 
 class NotificationMatrixView(APIView):
