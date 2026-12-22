@@ -203,3 +203,30 @@ class NotificationLog(models.Model):
 
     def __str__(self) -> str:
         return f"{self.trigger_key} · {self.channel or '-'} · {self.status}"
+
+
+class InactivityNotice(models.Model):
+    """
+    Dedupe for inactivity triggers: one row per (user, trigger, absence). The absence
+    is identified by the user's ``last_seen_at`` when it was detected, so a user who
+    comes back and leaves again is notified again.
+    """
+
+    user = models.ForeignKey(
+        "accounts.User", on_delete=models.CASCADE, related_name="inactivity_notices"
+    )
+    trigger = models.ForeignKey(
+        Trigger, on_delete=models.CASCADE, related_name="inactivity_notices"
+    )
+    last_seen_snapshot = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "trigger", "last_seen_snapshot"], name="one_notice_per_absence"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.user_id} · {self.trigger_id} · {self.last_seen_snapshot:%Y-%m-%d %H:%M}"
