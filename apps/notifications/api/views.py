@@ -1,5 +1,9 @@
+import logging
+from datetime import timedelta
+
 from django.db import IntegrityError, transaction
 from django.db.models import Prefetch
+from django.utils import timezone
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -7,8 +11,8 @@ from rest_framework.views import APIView
 
 from apps.core.exceptions import Conflict
 from apps.core.permissions import IsAdmin
-from apps.notifications import dispatcher
-from apps.notifications.models import CHANNELS, Channel, Template, Trigger
+from apps.notifications import dispatcher, whatsapp_templates
+from apps.notifications.models import CHANNELS, Channel, Template, Trigger, WaStatus
 from apps.notifications.registry import COMMON, describe, specific_variables_for
 from apps.notifications.rendering import (
     missing_variables,
@@ -24,6 +28,9 @@ from .serializers import (
     ToggleSerializer,
     TriggerSerializer,
 )
+
+logger = logging.getLogger(__name__)
+AUTO_SYNC_AFTER = timedelta(seconds=60)
 
 
 class TriggerViewSet(viewsets.ModelViewSet):
@@ -92,6 +99,28 @@ class TemplateViewSet(
     def perform_update(self, serializer):
         serializer.save(updated_by=self.request.user)
 
+    def perform_destroy(self, instance):
+        submitted = instance.wa_template_id or instance.wa_status not in (None, WaStatus.DRAFT)
+        if instance.channel == Channel.WHATSAPP and submitted:
+            whatsapp_templates.delete_on_meta(instance.wa_name)  # best effort
+        instance.delete()
+
+    def _whatsapp_template(self) -> Template:
+        template = self.get_object()
+        if template.channel != Channel.WHATSAPP:
+            raise Conflict("Only WhatsApp templates need Meta approval.", code="not_whatsapp")
+        return template
+
+    @action(detail=True, methods=["post"], url_path="whatsapp/submit", url_name="whatsapp-submit")
+    def whatsapp_submit(self, request, pk=None):
+        template = whatsapp_templates.submit(self._whatsapp_template())
+        return Response(self.get_serializer(template).data)
+
+    @action(detail=True, methods=["post"], url_path="whatsapp/sync", url_name="whatsapp-sync")
+    def whatsapp_sync(self, request, pk=None):
+        template = whatsapp_templates.sync(self._whatsapp_template())
+        return Response(self.get_serializer(template).data)
+
     @action(detail=True, methods=["post"])
     def toggle(self, request, pk=None):
         template = self.get_object()
@@ -143,6 +172,8 @@ class NotificationMatrixView(APIView):
         triggers = Trigger.objects.order_by("order", "id").prefetch_related(
             Prefetch("templates", queryset=Template.objects.order_by())
         )
+        triggers = list(triggers)
+        self.auto_sync_pending(triggers)
         rows = []
         for trigger in triggers:
             by_channel = {tpl.channel: tpl for tpl in trigger.templates.all()}
@@ -160,3 +191,17 @@ class NotificationMatrixView(APIView):
                 }
             )
         return Response({"channels": [str(c) for c in CHANNELS], "rows": rows})
+
+    @staticmethod
+    def auto_sync_pending(triggers):
+        """Refresh PENDING WhatsApp templates not synced in the last minute (cheap GETs)."""
+        cutoff = timezone.now() - AUTO_SYNC_AFTER
+        for trigger in triggers:
+            for tpl in trigger.templates.all():
+                stale = tpl.wa_last_synced_at is None or tpl.wa_last_synced_at < cutoff
+                if tpl.wa_status == WaStatus.PENDING and tpl.wa_template_id and stale:
+                    tpl.trigger = trigger
+                    try:
+                        whatsapp_templates.sync(tpl)
+                    except Exception:  # noqa: BLE001 - the manual Sync button reports errors
+                        logger.warning("whatsapp.auto_sync_failed template=%s", tpl.pk)
