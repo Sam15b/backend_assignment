@@ -16,8 +16,14 @@ class Var:
     label: str
     resolver: Callable | None = None  # (user, ctx) -> value
     fallback: str = ""  # used when the resolved value is empty
-    sample: str = ""  # used for previews, test sends and Meta examples
+    # Used for previews, test sends and Meta examples. A callable is evaluated on
+    # each use, so samples that mirror settings (site name, URL) stay current.
+    sample: str | Callable[[], str] = ""
     ctx_key: str | None = None  # value comes from the fire-time context
+
+    @property
+    def sample_text(self) -> str:
+        return str(self.sample() if callable(self.sample) else self.sample)
 
     def resolve(self, user, ctx: dict) -> str:
         if self.ctx_key:
@@ -37,9 +43,11 @@ COMMON: dict[str, Var] = {
     "first_name": Var("User first name", _user_attr("first_name"), "there", "Asha"),
     "last_name": Var("User last name", _user_attr("last_name"), "", "Sharma"),
     "email": Var("User email", _user_attr("email"), "", "asha@example.com"),
-    "site_name": Var("Website name", lambda u, c: settings.SITE_NAME, "", "StarClinch Demo"),
+    "site_name": Var(
+        "Website name", lambda u, c: settings.SITE_NAME, "", lambda: settings.SITE_NAME
+    ),
     "site_url": Var(
-        "Website URL", lambda u, c: settings.FRONTEND_URL, "", "https://starclinch.vercel.app"
+        "Website URL", lambda u, c: settings.FRONTEND_URL, "", lambda: settings.FRONTEND_URL
     ),
     "event_time": Var("When it happened", ctx_key="event_time", sample="22 Dec 2026, 10:30"),
 }
@@ -51,7 +59,7 @@ PER_TRIGGER: dict[str, dict[str, Var]] = {
         "reset_link": Var(
             "Password reset link",
             ctx_key="reset_link",
-            sample="https://starclinch.vercel.app/reset-password?uid=MQ&token=abc123",
+            sample=lambda: f"{settings.FRONTEND_URL}/reset-password?uid=MQ&token=abc123",
         ),
     },
     "order_placed": {
@@ -80,4 +88,4 @@ def variables_for(trigger) -> dict[str, Var]:
 
 
 def describe(variables: dict[str, Var]) -> list[dict]:
-    return [{"key": k, "label": v.label, "sample": v.sample} for k, v in variables.items()]
+    return [{"key": k, "label": v.label, "sample": v.sample_text} for k, v in variables.items()]

@@ -241,8 +241,9 @@ def resolve_test_recipient(template: Template, admin, to: str | None) -> str:
 
 def send_test_message(template: Template, admin, *, to: str | None = None, context=None):
     """
-    Send one template right now with sample data, regardless of its toggle and the
-    trigger row switch. In template mode WhatsApp still has to be approved by Meta.
+    Send one template right now, filled with the admin's own values (name, email, the
+    current time) and samples for the rest, regardless of its toggle and the trigger
+    row switch. In template mode WhatsApp still has to be approved by Meta.
     """
     if (
         template.channel == Channel.WHATSAPP
@@ -258,7 +259,7 @@ def send_test_message(template: Template, admin, *, to: str | None = None, conte
         )
 
     recipient = resolve_test_recipient(template, admin, to)
-    ctx = sample_context(template.trigger, template, context)
+    ctx = sample_context(template.trigger, template, context, user=admin)
     log = NotificationLog.objects.create(
         trigger=template.trigger,
         trigger_key=template.trigger.key,

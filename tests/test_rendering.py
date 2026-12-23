@@ -123,6 +123,26 @@ def test_sample_context_precedence(login_trigger):
     assert sample_context(login_trigger, tpl)["first_name"] == "Ravi"
 
 
+def test_sample_context_uses_settings_and_sender(login_trigger, settings, django_user_model):
+    settings.SITE_NAME = "StarClinch Assignment"
+    settings.FRONTEND_URL = "https://front.example"
+    ctx = sample_context(login_trigger)
+    assert ctx["site_name"] == "StarClinch Assignment"
+    assert ctx["site_url"] == "https://front.example"
+
+    admin = django_user_model(first_name="Syed", email="admin@example.com")
+    ctx = sample_context(login_trigger, user=admin)
+    assert ctx["first_name"] == "Syed" and ctx["email"] == "admin@example.com"
+    assert ctx["event_time"] != "22 Dec 2026, 10:30"  # the current time
+
+    # Explicit per-template samples still win over the sender's values; blanks don't.
+    tpl = Template(
+        trigger=login_trigger, channel="email", sample_values={"first_name": "Ravi", "email": ""}
+    )
+    ctx = sample_context(login_trigger, tpl, user=admin)
+    assert ctx["first_name"] == "Ravi" and ctx["email"] == "admin@example.com"
+
+
 # ----------------------------------------------------------------------------- API
 
 
