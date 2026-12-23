@@ -12,6 +12,33 @@ triggers, templates, on/off switches and variable mappings, and sends notificati
 | Scheduler | GitHub Actions cron → `POST /api/cron/inactivity/` every 15 min |
 | Frontend | Next.js on Vercel (`frontend_assignment` repo) |
 
+## Live demo
+
+| | |
+|---|---|
+| Website + admin panel (Vercel) | https://frontendassignment-tau.vercel.app |
+| Backend API (Render) | https://backend-assignment-mkw2.onrender.com/api |
+| Health check | https://backend-assignment-mkw2.onrender.com/api/health/ |
+| Walkthrough video | _added after recording_ |
+
+The free Render instance sleeps after about 15 minutes idle. Open the health check first and wait
+for `"status": "ok"` (30–60 s the first time).
+
+### Log in as admin
+
+1. Open https://frontendassignment-tau.vercel.app/login.
+2. Sign in with the demo admin account. Its email and password are shared with the submission;
+   they are not committed here. (On deploy, `build.sh` creates this account from
+   `DJANGO_SUPERUSER_EMAIL` / `DJANGO_SUPERUSER_PASSWORD`.)
+3. Admins land on **Notification Settings** (`/admin/notifications`): rows are triggers, columns are
+   WhatsApp, Email and Web Push. **Logs** (`/admin/logs`) shows every send.
+
+To try the user side, register a normal account at `/register`, then click **Enable browser
+notifications** on the dashboard. Logging in and out fires the Login and Logout triggers.
+
+**Providers on the live deploy:** WhatsApp Cloud API (Meta sandbox, plain-text mode), Postmark
+(email) and OneSignal (Web Push). WhatsApp only reaches numbers on the Meta test recipient list.
+
 ## How it works
 
 - A **trigger** is something that happens on the website (login, logout, not logged in for a week…).
