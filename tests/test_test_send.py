@@ -21,7 +21,10 @@ def test_test_send_uses_admin_defaults(admin_client, admin_user, full_matrix, mo
     assert body["status"] == "sent" and body["provider_message_id"] == "pm-1"
     assert body["recipient"] == "a***@example.com"
     assert body["rendered"]["subject"] == "You logged in successfully"
-    assert "Hi Asha" in body["rendered"]["body"]  # registry sample
+    # The admin's own values, not the registry samples ("Asha", a fixed time)
+    assert "Hi Admin" in body["rendered"]["body"]
+    assert "Asha" not in body["rendered"]["body"]
+    assert "22 Dec 2026, 10:30" not in body["rendered"]["body"]
 
     log = NotificationLog.objects.get(pk=body["log_id"])
     assert log.recipient == admin_user.email

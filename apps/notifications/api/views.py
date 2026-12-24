@@ -169,11 +169,16 @@ class TemplateViewSet(
 
     @action(detail=True, methods=["post"])
     def preview(self, request, pk=None):
-        """Render with samples ⊕ sample_values ⊕ given context, exactly as a send would."""
+        """Render as a test send would: samples ⊕ my real values ⊕ sample_values ⊕ context."""
         template = self.get_object()
         serializer = PreviewSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        ctx = sample_context(template.trigger, template, serializer.validated_data["context"])
+        ctx = sample_context(
+            template.trigger,
+            template,
+            serializer.validated_data["context"],
+            user=request.user,
+        )
         rendered = render_template(template, ctx).as_dict()
         data = {"rendered": rendered, "missing": missing_variables(template, ctx)}
         if template.channel == Channel.WHATSAPP and needs_approval():

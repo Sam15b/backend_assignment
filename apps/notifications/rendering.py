@@ -87,12 +87,28 @@ def build_context(trigger, user, extra: dict | None = None) -> dict[str, str]:
     return {**extra, **values}
 
 
-def sample_context(trigger, template=None, overrides: dict | None = None) -> dict[str, str]:
-    """Registry samples ⊕ template.sample_values ⊕ overrides, fallbacks for blanks."""
+def sample_context(
+    trigger, template=None, overrides: dict | None = None, *, user=None
+) -> dict[str, str]:
+    """
+    Values for previews and test sends, in increasing priority:
+
+    registry samples ⊕ the real values of ``user`` (the admin sending the test: name,
+    email, the current time) ⊕ template.sample_values ⊕ overrides. Blank values fall
+    back to the variable's fallback.
+    """
     variables = variables_for(trigger)
-    ctx = {k: var.sample for k, var in variables.items()}
+    ctx = {k: var.sample_text for k, var in variables.items()}
+    if user is not None:
+        ctx["event_time"] = now_label()
+        for key, var in variables.items():
+            if var.resolver is None:
+                continue  # fire-time values (order id, reset link) keep their samples
+            value = var.resolve(user, ctx)
+            if value:
+                ctx[key] = value
     if template is not None:
-        ctx.update({k: str(v) for k, v in (template.sample_values or {}).items()})
+        ctx.update({k: str(v) for k, v in (template.sample_values or {}).items() if v})
     ctx.update({k: "" if v is None else str(v) for k, v in (overrides or {}).items()})
     for key, var in variables.items():
         if not ctx.get(key):
